@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Alupe University | BBIT Portal 2026</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        .tab-content { display: none; }
+        .tab-content.active { display: block; }
+        .bg-gradient-alupe { background: linear-gradient(135deg, #065f46 0%, #064e3b 100%); }
+        .admin-only { display: none; }
+        .admin-active .admin-only { display: block; }
+        .admin-active .admin-btn { background-color: #f59e0b; color: white; }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-900 font-sans">
+
+    <nav class="bg-gradient-alupe text-white shadow-xl p-4 sticky top-0 z-50">
+        <div class="container mx-auto flex justify-between items-center">
+            <div class="flex items-center gap-2">
+                <i data-lucide="graduation-cap" class="text-yellow-400"></i>
+                <h1 class="font-bold text-lg tracking-widest uppercase">Alupe BBIT Portal</h1>
+            </div>
+            <div class="flex gap-4 items-center">
+                <button onclick="switchTab('results-tab')" class="text-sm hover:text-yellow-300">Results</button>
+                <button onclick="switchTab('attendance-tab')" class="text-sm hover:text-yellow-300">Attendance</button>
+                <button id="adminLoginBtn" onclick="toggleAdmin()" class="admin-btn ml-4 border border-yellow-400 px-3 py-1 rounded-lg text-xs font-bold transition">LECTURER LOGIN</button>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container mx-auto max-w-6xl mt-6 px-4 pb-20">
+        
+        <div id="results-tab" class="tab-content active">
+            <div class="bg-white p-6 rounded-2xl shadow-sm border mb-6">
+                <h2 class="text-2xl font-bold text-green-900">Academic Transcript</h2>
+                <p class="text-slate-500">BBIT Class of 2026</p>
+            </div>
+            
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-6">
+                <div class="md:col-span-1 space-y-2" id="year-nav">
+                    </div>
+                <div id="results-area" class="md:col-span-3 bg-white p-6 rounded-2xl shadow-sm border min-h-[300px]">
+                    <h3 class="font-bold text-lg border-b pb-2 mb-4">Current Year Results</h3>
+                    <p class="text-slate-400 italic">Select a year from the left to view grades.</p>
+                </div>
+            </div>
+        </div>
+
+        <div id="attendance-tab" class="tab-content space-y-4">
+            <div class="admin-only bg-amber-600 text-white p-4 rounded-xl shadow-lg flex justify-between items-center animate-bounce-short">
+                <div>
+                    <p class="font-bold">Lecturer Mode Active</p>
+                    <p class="text-xs opacity-80">Geo-lock bypassed. All student registers unlocked.</p>
+                </div>
+                <button onclick="exportToCSV()" class="bg-white text-amber-600 px-4 py-2 rounded-lg font-bold text-sm">Download Attendance CSV</button>
+            </div>
+
+            <div class="bg-white rounded-2xl shadow-sm border overflow-hidden">
+                <div class="p-6 border-b flex justify-between items-center">
+                    <h2 class="font-bold text-xl">Unit Attendance Tracker</h2>
+                    <span id="geo-status" class="text-xs font-mono bg-slate-200 px-3 py-1 rounded-full uppercase tracking-tighter">Locating...</span>
+                </div>
+                
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left">
+                        <thead class="bg-slate-50 text-[10px] font-bold text-slate-500 uppercase">
+                            <tr id="table-head">
+                                <th class="p-4 border-b">Student Info</th>
+                                </tr>
+                        </thead>
+                        <tbody id="attendance-body" class="text-sm">
+                            </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Configuration
+        const LECTURER_PIN = "1234"; // Set your PIN here
+        const ALUPE_COORDS = { lat: 0.4985, lon: 34.1245 };
+        const RADIUS_KM = 2.0;
+        let isAdmin = false;
+
+        // Initialize App
+        function init() {
+            lucide.createIcons();
+            generateAttendanceTable();
+            checkLocation();
+        }
+
+        // Lecturer Login Logic
+        function toggleAdmin() {
+            if (isAdmin) {
+                isAdmin = false;
+                document.body.classList.remove('admin-active');
+                document.getElementById('adminLoginBtn').innerText = "LECTURER LOGIN";
+                checkLocation(); // Re-enable geo-lock
+            } else {
+                let pin = prompt("Enter Lecturer Security PIN:");
+                if (pin === LECTURER_PIN) {
+                    isAdmin = true;
+                    document.body.classList.add('admin-active');
+                    document.getElementById('adminLoginBtn').innerText = "EXIT ADMIN";
+                    unlockAll();
+                } else {
+                    alert("Unauthorized access!");
+                }
+            }
+        }
+
+        // Geolocation Logic
+        function checkLocation() {
+            if (isAdmin) return; // Skip if Lecturer
+
+            const statusLabel = document.getElementById('geo-status');
+            navigator.geolocation.getCurrentPosition((pos) => {
+                const dist = calculateDistance(pos.coords.latitude, pos.coords.longitude, ALUPE_COORDS.lat, ALUPE_COORDS.lon);
+                if (dist <= RADIUS_KM) {
+                    statusLabel.innerText = "Verified: On Campus";
+                    statusLabel.className = "text-xs font-mono bg-green-100 text-green-700 px-3 py-1 rounded-full";
+                    enableInputs(true);
+                } else {
+                    statusLabel.innerText = "Locked: Off Campus";
+                    statusLabel.className = "text-xs font-mono bg-red-100 text-red-700 px-3 py-1 rounded-full";
+                    enableInputs(false);
+                }
+            }, () => {
+                statusLabel.innerText = "Location Error";
+                enableInputs(false);
+            });
+        }
+
+        function calculateDistance(lat1, lon1, lat2, lon2) {
+            const R = 6371;
+            const dLat = (lat2-lat1) * Math.PI/180;
+            const dLon = (lon2-lon1) * Math.PI/180;
+            const a = Math.sin(dLat/2)*Math.sin(dLat/2) + Math.cos(lat1*Math.PI/180)*Math.cos(lat2*Math.PI/180)*Math.sin(dLon/2)*Math.sin(dLon/2);
+            return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+        }
+
+        // UI Helpers
+        function switchTab(id) {
+            document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+            document.getElementById(id).classList.add('active');
+        }
+
+        function enableInputs(state) {
+            document.querySelectorAll('.att-check').forEach(input => input.disabled = !state);
+        }
+
+        function unlockAll() {
+            enableInputs(true);
+            document.getElementById('geo-status').innerText = "Admin Override Active";
+        }
+
+        function generateAttendanceTable() {
+            const head = document.getElementById('table-head');
+            const body = document.getElementById('attendance-body');
+            const students = ["Wekesa, Amos", "Anyango, Brenda", "Juma, Collins", "Chep, Faith", "Omari, Kevin"];
+
+            // Create Week Headers
+            for(let i=1; i<=12; i++) {
+                head.innerHTML += `<th class="p-2 border-b text-center">Wk${i}</th>`;
+            }
+
+            // Create Student Rows
+            students.forEach((name, idx) => {
+                let row = `<tr class="border-b hover:bg-slate-50">
+                    <td class="p-4 font-semibold text-slate-700">${name}<br><span class="text-[9px] text-slate-400 italic">BBIT/2026/0${idx+1}</span></td>`;
+                for(let w=1; w<=12; w++) {
+                    row += `<td class="p-2 text-center">
+                        <input type="checkbox" class="att-check w-5 h-5 accent-green-600 rounded cursor-pointer" disabled>
+                    </td>`;
+                }
+                row += `</tr>`;
+                body.innerHTML += row;
+            });
+        }
+
+        function exportToCSV() {
+            alert("Generating CSV report for Alupe University Registrar...");
+            // Logic to scrape table data into a CSV file would go here
+        }
+
+        window.onload = init;
+    </script>
+</body>
+</html>
